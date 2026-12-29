@@ -1,9 +1,15 @@
 import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
+import locationsData from './data/locations.json';
 
-// ---- Articles: your blog posts (Markdown/MDX, text + math + tables + images) ----
- const articles = defineCollection({
-  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/articles' }),
+const locationKeys = Object.keys(locationsData);
+
+// ---- Articles ----
+const articles = defineCollection({
+  loader: glob({
+    pattern: '**/*.{md,mdx}',
+    base: './src/content/articles'
+  }),
   schema: () => z.object({
     title: z.string(),
     description: z.string().optional(),
@@ -17,44 +23,51 @@ import { glob } from 'astro/loaders';
   }),
 });
 
-// ---- Photos: your requested "data structure" (date, location, caption, ...) ----
+// ---- Photos ----
 const photos = defineCollection({
-  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/photos' }),
+  loader: glob({
+    pattern: '**/*.{md,mdx}',
+    base: './src/content/photos'
+  }),
   schema: () => z.object({
-    id: z.string(),                     // stable short id, e.g. "kyoto-fushimi-01"
+    id: z.string(),
     title: z.string().optional(),
     caption: z.string(),
     date: z.coerce.date(),
-    image: z.string(),                  // path under /public, e.g. /images/kyoto1.jpg
-    location: z.object({
-      name: z.string(),                 // e.g. "Fushimi Inari-taisha, Kyoto"
-      lat: z.number(),
-      lng: z.number(),
-    }),
+    image: z.string(),
+    location: z.string().refine(
+      (key) => locationKeys.includes(key),
+      { message: 'Unknown location key in locations.json' }
+    ),
     tags: z.array(z.string()).default([]),
-    article: z.string().optional(),     // slug of a related article, optional
+    article: z.string().optional(),
     display: z.boolean().default(true),
   }),
 });
 
-// ---- Locations: map pins with no photo attached — travel destinations,
-// favorite places, sports practiced by location, or any other list you want
-// plotted on the map. ----
+// ---- Locations ----
 const locations = defineCollection({
-  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/locations' }),
+  loader: glob({
+    pattern: '**/*.{md,mdx}',
+    base: './src/content/locations'
+  }),
   schema: () => z.object({
     id: z.string(),
-    name: z.string(),                   // e.g. "Chamonix, France"
-    lat: z.number(),
-    lng: z.number(),
+    name: z.string(),
     list: z.enum(['travel', 'favorite', 'sport', 'concert']),
-    // Only meaningful when list === 'sport', e.g. "ski", "surf", "climbing"
     sport: z.string().optional(),
-    note: z.string().optional(),        // short blurb shown in the popup
+    note: z.string().optional(),
     date: z.coerce.date().optional(),
-    image: z.string().default(""), 
+    image: z.string().default(""),
+    location: z.string().refine(
+      (key) => locationKeys.includes(key),
+      { message: 'Unknown location key in locations.json' }
+    ),
   }),
 });
 
-export const collections = { articles, photos, locations };
-
+export const collections = {
+  articles,
+  photos,
+  locations
+};

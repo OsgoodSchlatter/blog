@@ -1,24 +1,45 @@
 ---
+import locations from '../data/locations.json';
+
 export interface MapPin {
   id: string;
-  lat: number;
-  lng: number;
+  location: keyof typeof locations;
   title: string;
   note?: string;
-  image?: string;      // if present, renders a photo card popup
+  image?: string;
   date?: string;
   href?: string;
   category: 'photo' | 'travel' | 'favorite' | 'sport' | 'concert';
-  sport?: string;       // only for category === 'sport', e.g. "ski", "surf"
+  sport?: string;
 }
 
 interface Props {
   pins: MapPin[];
 }
+
 const { pins } = Astro.props;
+
+// Resolve location keys into coordinates
+const resolvedPins = pins.map((pin) => {
+  const location = locations[pin.location];
+
+  if (!location) {
+    throw new Error(
+      `Unknown location "${pin.location}" for pin "${pin.id}". Check locations.json.`
+    );
+  }
+
+  return {
+    ...pin,
+    lat: location.lat,
+    lng: location.lng,
+    locationName: location.name,
+  };
+});
 ---
+
 <div class="map-wrap">
-  <div id="map" data-pins={JSON.stringify(pins)}></div>
+  <div id="map" data-pins={JSON.stringify(resolvedPins)}></div>
   <div id="legend" class="legend"></div>
 </div>
 
@@ -26,6 +47,7 @@ const { pins } = Astro.props;
   .map-wrap {
     position: relative;
   }
+
   #map {
     width: 100%;
     height: 70vh;
@@ -33,6 +55,7 @@ const { pins } = Astro.props;
     border-radius: 6px;
     border: 1px solid var(--line);
   }
+
   .legend {
     position: absolute;
     top: 12px;
@@ -47,6 +70,7 @@ const { pins } = Astro.props;
     box-shadow: 0 2px 8px rgba(0,0,0,0.08);
     max-width: 200px;
   }
+
   :global(.legend-row) {
     display: flex;
     align-items: center;
@@ -56,9 +80,11 @@ const { pins } = Astro.props;
     user-select: none;
     color: var(--ink, #232019);
   }
+
   :global(.legend-row input) {
     margin: 0;
   }
+
   :global(.legend-dot) {
     width: 10px;
     height: 10px;
@@ -66,24 +92,29 @@ const { pins } = Astro.props;
     flex-shrink: 0;
     display: inline-block;
   }
+
   :global(.pin-popup) {
     font-family: var(--sans, sans-serif);
     max-width: 220px;
   }
+
   :global(.pin-popup img) {
     width: 100%;
     border-radius: 4px;
     margin-bottom: 6px;
   }
+
   :global(.pin-popup h3) {
     margin: 0 0 4px;
     font-size: 14px;
   }
+
   :global(.pin-popup p) {
     margin: 0;
     font-size: 12px;
     color: #756e60;
   }
+
   :global(.pin-popup .cat-label) {
     display: inline-block;
     font-size: 10px;
@@ -92,27 +123,25 @@ const { pins } = Astro.props;
     color: #756e60;
     margin-bottom: 4px;
   }
+
   :global(.pin-popup a) {
     display: inline-block;
     margin-top: 6px;
     font-size: 12px;
   }
 </style>
-
 <script>
   import L from 'leaflet';
   import 'leaflet/dist/leaflet.css';
 
-  type Category = 'photo' | 'travel' | 'favorite' | 'sport' | 'concert';
-
   const CATEGORY_META: Record<string, { label: string; color: string }> = {
-  places: { label: 'Places', color: '#3b6e5a' },
-  favorite: { label: 'Places I like', color: '#a8461f' },
-  concert: { label: 'Concerts I did', color: '#a81f6a' },
-  sport_ski:  { label: 'Ski',  color: '#2a8fbd' },
-  sport_surf: { label: 'Surf', color: '#0fa3a3' },
-  sport_other: { label: 'Other sports', color: '#8a5fd6' },
-};
+    places: { label: 'Places', color: '#3b6e5a' },
+    favorite: { label: 'Places I like', color: '#a8461f' },
+    concert: { label: 'Concerts I did', color: '#a81f6a' },
+    sport_ski: { label: 'Ski', color: '#2a8fbd' },
+    sport_surf: { label: 'Surf', color: '#0fa3a3' },
+    sport_other: { label: 'Other sports', color: '#8a5fd6' },
+  };
 
   const SPORT_GLYPH: Record<string, string> = {
     ski: '⛷',
@@ -120,16 +149,22 @@ const { pins } = Astro.props;
   };
 
   function categoryKey(pin: any): string {
-  if (pin.category === 'sport') {
-    const sport = (pin.sport || '').toLowerCase();
-    if (sport === 'ski' || sport === 'surf') return `sport_${sport}`;
-    return 'sport_other';
+    if (pin.category === 'sport') {
+      const sport = (pin.sport || '').toLowerCase();
+
+      if (sport === 'ski' || sport === 'surf') {
+        return `sport_${sport}`;
+      }
+
+      return 'sport_other';
+    }
+
+    if (pin.category === 'photo' || pin.category === 'travel') {
+      return 'places';
+    }
+
+    return pin.category;
   }
-  if (pin.category === 'photo' || pin.category === 'travel') {
-    return 'places';
-  }
-  return pin.category;
-}
 
   function makeIcon(color: string, glyph?: string) {
     return L.divIcon({
@@ -149,63 +184,151 @@ const { pins } = Astro.props;
 
   const el = document.getElementById('map');
   const legendEl = document.getElementById('legend');
+
   if (el) {
     const pins = JSON.parse(el.dataset.pins || '[]');
-    console.log(pins)
 
     const map = L.map(el, {
-  worldCopyJump: true,
-});
+      worldCopyJump: true,
+    });
+
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
       noWrap: false,
     }).addTo(map);
 
-    // Group pins into per-category Leaflet layer groups
     const layers: Record<string, L.LayerGroup> = {};
     const presentCategories = new Set<string>();
 
-    for (const p of pins) {
+    // Group photo pins with identical coordinates.
+    const photoGroups = new Map<string, any[]>();
+    const otherPins: any[] = [];
+
+    for (const pin of pins) {
+      if (pin.category === 'photo') {
+        const coordinateKey = `${pin.lat},${pin.lng}`;
+
+        if (!photoGroups.has(coordinateKey)) {
+          photoGroups.set(coordinateKey, []);
+        }
+
+        photoGroups.get(coordinateKey)!.push(pin);
+      } else {
+        otherPins.push(pin);
+      }
+    }
+
+    // Create one marker for each group of photos.
+    for (const group of photoGroups.values()) {
+      const first = group[0];
+      const key = 'places';
+      const meta = CATEGORY_META[key];
+
+      presentCategories.add(key);
+
+      if (!layers[key]) {
+        layers[key] = L.layerGroup();
+      }
+
+      // Display each photo, without repeating the location name.
+      const photoHtml = group.map((p) => `
+        <div style="margin-bottom: 14px;">
+          ${p.image ? `<img src="${p.image}" alt="" style="width:100%;border-radius:4px;margin-bottom:6px;" />` : ''}
+
+          ${p.note ? `<p style="margin:4px 0;font-size:12px;">${p.note}</p>` : ''}
+          ${p.href ? `<a href="${p.href}" style="font-size:12px;">Read more →</a>` : ''}
+        </div>
+      `).join('');
+
+      // Show the location name once, above all photos.
+      const popupHtml = `
+        <div class="pin-popup" style="max-height:350px;overflow-y:auto;">
+          <span class="cat-label">${meta.label}</span>
+          <h3 style="margin:4px 0 8px;font-size:15px;">
+            ${first.locationName || ''}
+          </h3>
+          ${group.length > 1
+            ? `<p style="margin:0 0 12px;font-size:12px;color:#756e60;">${group.length} photos at this location</p>`
+            : ''}
+          ${photoHtml}
+        </div>
+      `;
+
+      L.marker([first.lat, first.lng], {
+        icon: makeIcon(meta.color),
+      })
+        .bindPopup(popupHtml, { maxWidth: 260 })
+        .addTo(layers[key]);
+    }
+
+    // Add all non-photo pins normally.
+    for (const p of otherPins) {
       const key = categoryKey(p);
       presentCategories.add(key);
-      if (!layers[key]) layers[key] = L.layerGroup();
 
-      const meta = CATEGORY_META[key] || { label: key, color: '#666' };
-      const glyph = p.category === 'sport' ? (SPORT_GLYPH[(p.sport || '').toLowerCase()] || '') : '';
-      const icon = makeIcon(meta.color, glyph);
+      if (!layers[key]) {
+        layers[key] = L.layerGroup();
+      }
+
+      const meta = CATEGORY_META[key] || {
+        label: key,
+        color: '#666',
+      };
+
+      const glyph =
+        p.category === 'sport'
+          ? SPORT_GLYPH[(p.sport || '').toLowerCase()] || ''
+          : '';
 
       const popupHtml = `
         <div class="pin-popup">
           <span class="cat-label">${meta.label}</span>
           ${p.image ? `<img src="${p.image}" alt="" />` : ''}
-          <h3>${p.title}</h3>
-          ${p.note ? `<p>${p.note}</p>` : ''}
-          ${p.href ? `<a href="${p.href}">Read more →</a>` : ''}
         </div>
       `;
-      L.marker([p.lat, p.lng], { icon }).bindPopup(popupHtml).addTo(layers[key]);
+
+      L.marker([p.lat, p.lng], {
+        icon: makeIcon(meta.color, glyph),
+      })
+        .bindPopup(popupHtml)
+        .addTo(layers[key]);
     }
 
-    // Add all layers to the map by default
+    // Add all layers by default.
     for (const key of Object.keys(layers)) {
       layers[key].addTo(map);
     }
 
+    // Fit map to all original pins.
     if (pins.length > 0) {
-      const bounds = L.latLngBounds(pins.map((p: any) => [p.lat, p.lng]));
+      const bounds = L.latLngBounds(
+        pins.map((p: any) => [p.lat, p.lng])
+      );
+
       map.fitBounds(bounds, { padding: [40, 40] });
     } else {
       map.setView([20, 0], 2);
     }
 
-    // Build the legend / toggle UI, ordered sensibly
-const order = ['places', 'favorite', 'sport_ski', 'sport_surf', 'sport_other', 'concert'];
+    // Build legend.
+    const order = [
+      'places',
+      'favorite',
+      'sport_ski',
+      'sport_surf',
+      'sport_other',
+      'concert',
+    ];
+
     if (legendEl) {
       let html = '';
+
       for (const key of order) {
         if (!presentCategories.has(key)) continue;
+
         const meta = CATEGORY_META[key];
+
         html += `
           <label class="legend-row">
             <input type="checkbox" checked data-layer="${key}" />
@@ -214,13 +337,16 @@ const order = ['places', 'favorite', 'sport_ski', 'sport_surf', 'sport_other', '
           </label>
         `;
       }
+
       legendEl.innerHTML = html;
 
       legendEl.querySelectorAll('input[type="checkbox"]').forEach((input) => {
         input.addEventListener('change', (e) => {
           const target = e.target as HTMLInputElement;
           const key = target.dataset.layer as string;
+
           if (!layers[key]) return;
+
           if (target.checked) {
             layers[key].addTo(map);
           } else {

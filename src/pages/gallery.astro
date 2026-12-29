@@ -2,20 +2,33 @@
 import Layout from '../layouts/Layout.astro';
 import Gallery from '../components/Gallery.astro';
 import { getCollection } from 'astro:content';
+import locationData from '../data/locations.json';
 
 const photos = await getCollection('photos');
 
-const galleryPhotos = photos.filter((p) => p.data.display !== false).map((p) => ({
-  id: p.id,
-  title: p.data.title ?? p.data.location.name,
-  caption: p.data.caption,
-  date: p.data.date.toISOString(),
-  image: p.data.image,
-  locationName: p.data.location.name,
-  // display: p.boolean().default(true),
-  href: p.data.article ? `/articles/${p.data.article}/` : undefined,
-}));
+const galleryPhotos = photos
+  .filter((p) => p.data.display !== false)
+  .map((p) => {
+    const location = locationData[p.data.location as keyof typeof locationData];
+
+    if (!location) {
+      throw new Error(
+        `Unknown location "${p.data.location}" for photo "${p.id}". Check locations.json.`
+      );
+    }
+
+    return {
+      id: p.id,
+      title: p.data.title ?? location.name,
+      caption: p.data.caption,
+      date: p.data.date.toISOString(),
+      image: p.data.image,
+      locationName: location.name,
+      href: p.data.article ? `/articles/${p.data.article}/` : undefined,
+    };
+  });
 ---
+
 <Layout title="Gallery — Osgood's diary">
   <Gallery photos={galleryPhotos} />
 </Layout>

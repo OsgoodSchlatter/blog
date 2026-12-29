@@ -2,35 +2,59 @@
 import Layout from '../layouts/Layout.astro';
 import SiteMap from '../components/SiteMap.astro';
 import { getCollection } from 'astro:content';
+import locationData from '../data/locations.json';
 
 const photos = await getCollection('photos');
 const locations = await getCollection('locations');
 
-const photoPins = photos.map((p) => ({
-  id: `photo-${p.id}`,
-  lat: p.data.location.lat,
-  lng: p.data.location.lng,
-  title: p.data.title ?? p.data.location.name,
-  note: p.data.caption,
-  image: p.data.image,
-  date: p.data.date.toISOString(),
-  href: p.data.article ? `/articles/${p.data.article}/` : undefined,
-  category: 'photo' as const,
-}));
+// Resolve photo locations
+const photoPins = photos
+  .filter((p) => p.data.display)
+  .map((p) => {
+    const location = locationData[p.data.location as keyof typeof locationData];
 
-const locationPins = locations.map((l) => ({
-  id: `location-${l.id}`,
-  lat: l.data.lat,
-  lng: l.data.lng,
-  title: l.data.name,
-  note: l.data.note,
-  category: l.data.list,
-  sport: l.data.sport,
-  image: l.data.image,
-}));
+    if (!location) {
+      throw new Error(
+        `Unknown location "${p.data.location}" for photo "${p.id}". Check locations.json.`
+      );
+    }
+
+    return {
+      id: `photo-${p.id}`,
+      location: p.data.location,
+      title: p.data.title ?? location.name,
+      note: p.data.caption,
+      image: p.data.image,
+      date: p.data.date.toISOString(),
+      href: p.data.article ? `/articles/${p.data.article}/` : undefined,
+      category: 'photo' as const,
+    };
+  });
+
+// Resolve other location pins
+const locationPins = locations.map((l) => {
+  const location = locationData[l.data.location as keyof typeof locationData];
+
+  if (!location) {
+    throw new Error(
+      `Unknown location "${l.data.location}" for pin "${l.id}". Check locations.json.`
+    );
+  }
+
+  return {
+    id: `location-${l.id}`,
+    location: l.data.location,
+    title: l.data.name,
+    note: l.data.note,
+    category: l.data.list,
+    sport: l.data.sport,
+    image: l.data.image,
+  };
+});
 
 const pins = [...photoPins, ...locationPins];
 ---
+
 <Layout title="Map — Osgood's diary">
   <SiteMap pins={pins} />
 </Layout>
